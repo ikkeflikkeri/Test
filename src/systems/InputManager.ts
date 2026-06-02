@@ -177,7 +177,7 @@ const GAME_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD",
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
   "Space", "ShiftLeft", "ShiftRight",
-  "Backquote",
+  "KeyM", "Backquote",
 ]);
 
 /** Singleton instance — import and use everywhere. */

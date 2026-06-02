@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { input } from "@/systems/InputManager";
+import { audio } from "@/systems/AudioManager";
 import { GAME } from "@/config/gameConfig";
 
 /**
@@ -38,6 +39,15 @@ export class GameScene extends Phaser.Scene {
     const canvas = this.game.canvas;
     input.init(canvas);
 
+    // Initialize audio system (requires user gesture — BootScene
+    // transition counts as interaction for most browsers)
+    audio.init();
+    audio.resume();
+    audio.playBgm();
+
+    // Mute toggle cooldown
+    this.muteToggleCooldown = 0;
+
     // Dark background
     const bg = this.add.graphics();
     bg.fillStyle(0x0a0a0f, 1);
@@ -56,7 +66,7 @@ export class GameScene extends Phaser.Scene {
 
     // Instructions
     const instructions = this.add.text(width / 2, height - 40,
-      "WASD / Arrows to move  |  Space to dash  |  ` (backtick) to toggle debug",
+      "WASD / Arrows to move  |  Space to dash  |  M mute  |  ` debug",
       {
         fontFamily: "monospace",
         fontSize: "12px",
@@ -64,6 +74,15 @@ export class GameScene extends Phaser.Scene {
       },
     );
     instructions.setOrigin(0.5);
+
+    // Mute indicator
+    this.muteText = this.add.text(width - 10, 10, "🔊", {
+      fontFamily: "monospace",
+      fontSize: "16px",
+      color: "#555577",
+    });
+    this.muteText.setOrigin(1, 0);
+    this.muteText.setDepth(1000);
 
     // Player rectangle (placeholder)
     const player = this.add.rectangle(
@@ -95,6 +114,12 @@ export class GameScene extends Phaser.Scene {
     // Listen for debug toggle
     this.debugToggleCooldown = 0;
 
+    // Dash state tracking
+    this.isDashing = false;
+    this.dashTimer = 0;
+    this.dashCooldownTimer = 0;
+    this.dashDir = { x: 0, y: 0 };
+
     console.log("[GameScene] Core game loop initialized");
   }
 
@@ -122,6 +147,14 @@ export class GameScene extends Phaser.Scene {
       this.debugVisible = !this.debugVisible;
       this.debugText.setVisible(this.debugVisible);
       this.debugToggleCooldown = 300; // debounce
+    }
+
+    // Mute toggle (M key)
+    this.muteToggleCooldown -= dt;
+    if (input.wasJustPressed("KeyM") && this.muteToggleCooldown <= 0) {
+      const muted = audio.toggleMute();
+      this.muteText.setText(muted ? "🔇" : "🔊");
+      this.muteToggleCooldown = 300;
     }
 
     // Fixed timestep accumulator pattern
@@ -163,10 +196,32 @@ export class GameScene extends Phaser.Scene {
     const move = input.getMovement();
     this.lastMove = move;
 
+    // Dash handling
+    this.dashCooldownTimer -= step;
+    if (this.isDashing) {
+      this.dashTimer -= step;
+      if (this.dashTimer <= 0) {
+        this.isDashing = false;
+      }
+    } else if (input.wasJustPressed("Space") && this.dashCooldownTimer <= 0) {
+      this.isDashing = true;
+      this.dashTimer = 150;
+      this.dashCooldownTimer = 1500;
+      this.dashDir = { x: move.x, y: move.y };
+      // Default to forward if not moving
+      if (this.dashDir.x === 0 && this.dashDir.y === 0) {
+        this.dashDir = { x: 0, y: -1 };
+      }
+      audio.playSfx("dash");
+    }
+
+    // Determine speed and direction
+    const speed = this.isDashing ? 400 : this.playerSpeed;
+    const dir = this.isDashing ? this.dashDir : move;
+
     // Apply movement to player
-    const speed = this.playerSpeed;
-    const dx = move.x * speed * (step / 1000);
-    const dy = move.y * speed * (step / 1000);
+    const dx = dir.x * speed * (step / 1000);
+    const dy = dir.y * speed * (step / 1000);
 
     this.playerX += dx;
     this.playerY += dy;
@@ -175,6 +230,17 @@ export class GameScene extends Phaser.Scene {
     const halfSize = 12;
     this.playerX = Phaser.Math.Clamp(this.playerX, halfSize, width - halfSize);
     this.playerY = Phaser.Math.Clamp(this.playerY, halfSize, height - halfSize);
+
+    // Placeholder: trigger shoot SFX when moving (simulates auto-attack)
+    if (!this.isDashing && (move.x !== 0 || move.y !== 0)) {
+      this.shootTimer -= step;
+      if (this.shootTimer <= 0) {
+        audio.playSfx("shoot");
+        this.shootTimer = 800;
+      }
+    } else {
+      this.shootTimer = 0;
+    }
   }
 
   /**
@@ -200,6 +266,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   shutdown(): void {
+    audio.stopBgm();
     input.destroy();
   }
 
@@ -211,8 +278,15 @@ export class GameScene extends Phaser.Scene {
   private debugText!: Phaser.GameObjects.Text;
   private debugVisible: boolean = false;
   private debugToggleCooldown: number = 0;
+  private muteToggleCooldown: number = 0;
+  private muteText!: Phaser.GameObjects.Text;
   private fpsFrames: number = 0;
   private fpsTime: number = 0;
   private fpsDisplay: number = 0;
   private lastMove: { x: number; y: number } = { x: 0, y: 0 };
+  private isDashing: boolean = false;
+  private dashTimer: number = 0;
+  private dashCooldownTimer: number = 0;
+  private dashDir: { x: number; y: number } = { x: 0, y: 0 };
+  private shootTimer: number = 0;
 }
