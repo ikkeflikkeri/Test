@@ -1,5 +1,9 @@
 import Phaser from "phaser";
 
+/**
+ * Boot scene — shows the game title briefly, then hands off
+ * to GameScene which runs the actual game loop.
+ */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super({ key: "BootScene" });
@@ -33,11 +37,16 @@ export class BootScene extends Phaser.Scene {
     title.setOrigin(0.5);
 
     // Subtitle
-    const subtitle = this.add.text(width / 2, height / 2 + 30, "Phaser initialized. Ready to build.", {
+    const subtitle = this.add.text(width / 2, height / 2 + 30, "Loading...", {
       fontFamily: "monospace",
       fontSize: "16px",
       color: "#555577",
     });
     subtitle.setOrigin(0.5);
+
+    // Transition to GameScene after 1 second
+    this.time.delayedCall(1000, () => {
+      this.scene.start("GameScene");
+    });
   }
 }
